@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { questionPaperImages, answerSheetImages } = body;
+    const { questionPaperImages, answerSheetImages, customRubric } = body;
 
     if (!questionPaperImages?.length || !answerSheetImages?.length) {
       return NextResponse.json(
@@ -26,14 +26,17 @@ export async function POST(req: NextRequest) {
     const cleanBase64 = (str: string) =>
       str.includes(",") ? str.split(",")[1] : str;
 
+    const rubricInstruction = customRubric?.trim()
+      ? `\nADDITIONAL INSTRUCTOR GRADING RUBRIC:\n- Strictly follow these grading rules: ${customRubric.trim()}\n`
+      : "";
+
     const parts: any[] = [
       {
-        text: `
-You are an expert AI Assessment Extractor & Handwritten Answer Mapper.
+        text: `You are an expert AI Assessment Extractor & Handwritten Answer Mapper.
 You are provided with:
 1. Question Paper pages (printed questions)
 2. Student Handwritten Answer Sheet pages
-
+${rubricInstruction}
 CORE EXTRACTION & MAPPING LOGIC:
 
 1. STEP 1 — QUESTION EXTRACTION (from Question Paper):
@@ -83,12 +86,10 @@ Return ONLY valid JSON matching this exact structure:
   ],
   "total_score": 8,
   "max_score": 10
-}
-`,
+}`,
       },
     ];
 
-    // Add Question Paper images
     questionPaperImages.forEach((img: string, idx: number) => {
       parts.push({ text: `--- QUESTION PAPER PAGE ${idx + 1} ---` });
       parts.push({
@@ -99,7 +100,6 @@ Return ONLY valid JSON matching this exact structure:
       });
     });
 
-    // Add Answer Sheet images
     answerSheetImages.forEach((img: string, idx: number) => {
       parts.push({ text: `--- STUDENT ANSWER SHEET PAGE ${idx + 1} ---` });
       parts.push({
@@ -110,7 +110,6 @@ Return ONLY valid JSON matching this exact structure:
       });
     });
 
-    // Directly target gemini-3.6-flash
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${apiKey}`;
 
     const geminiRes = await fetch(url, {
